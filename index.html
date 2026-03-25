@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>速率實驗室：智能單位版</title>
+    <style>
+        :root { --bus: #007bff; --minibus: #ffc107; --taxi: #dc3545; }
+        body { font-family: "Microsoft JhengHei", sans-serif; background: #f4f7f9; padding: 20px; }
+        .container { max-width: 950px; margin: auto; background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        
+        .panel { display: flex; gap: 15px; margin-bottom: 25px; flex-wrap: wrap; }
+        .card { flex: 1; min-width: 250px; padding: 15px; border-radius: 12px; border: 1px solid #ddd; background: #fafafa; border-top: 8px solid; }
+        .input-row { margin: 10px 0; display: flex; align-items: center; gap: 5px; }
+        input { width: 75px; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+        select { padding: 8px; border-radius: 6px; }
+
+        .controls { display: flex; gap: 15px; margin-bottom: 30px; }
+        button { flex: 1; padding: 15px; font-weight: bold; cursor: pointer; border: none; border-radius: 10px; font-size: 18px; }
+        .btn-run { background: #28a745; color: white; }
+        .btn-reset { background: #6c757d; color: white; }
+
+        .race-track { background: #333; border-radius: 12px; padding: 20px 40px 100px 40px; position: relative; margin-bottom: 30px; }
+        .lane { height: 70px; border-bottom: 1px dashed rgba(255,255,255,0.2); position: relative; display: flex; align-items: center; }
+        .vehicle { position: absolute; left: 0; font-size: 45px; z-index: 2; transition-property: left; transition-timing-function: linear; }
+        
+        .ruler { position: absolute; bottom: 30px; left: 40px; right: 40px; height: 50px; border-top: 2px solid #fff; }
+        .mark { position: absolute; width: 1px; height: 15px; background: white; top: 0; }
+        .mark-label { position: absolute; top: 20px; transform: translateX(-50%); color: #fff; font-size: 13px; white-space: nowrap; }
+        .km-label { top: 40px; color: #00d4ff; font-weight: bold; }
+
+        details { border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+        summary { padding: 15px; cursor: pointer; font-weight: bold; background: #eee; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #eee; padding: 12px; text-align: center; }
+        .highlight-speed { color: #d35400; font-weight: bold; font-size: 1.1em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 style="text-align: center; color: #2c3e50;">🚌 交通工具速率實驗室</h1>
+    
+    <div class="panel">
+        <div class="card" style="border-top-color: var(--bus);">
+            <h3>巴士</h3>
+            <div class="input-row">路程: <input type="number" id="d1"> <select id="du1"><option value="km">公里(km)</option><option value="m">米(m)</option></select></div>
+            <div class="input-row">時間: <input type="number" id="t1" step="0.1"> <select id="tu1"><option value="h">小時(hr)</option><option value="s">秒(s)</option></select></div>
+        </div>
+        <div class="card" style="border-top-color: var(--minibus);">
+            <h3>小巴</h3>
+            <div class="input-row">路程: <input type="number" id="d2"> <select id="du2"><option value="km">公里(km)</option><option value="m">米(m)</option></select></div>
+            <div class="input-row">時間: <input type="number" id="t2" step="0.1"> <select id="tu2"><option value="h">小時(hr)</option><option value="s">秒(s)</option></select></div>
+        </div>
+        <div class="card" style="border-top-color: var(--taxi);">
+            <h3>的士</h3>
+            <div class="input-row">路程: <input type="number" id="d3"> <select id="du3"><option value="km">公里(km)</option><option value="m">米(m)</option></select></div>
+            <div class="input-row">時間: <input type="number" id="t3" step="0.1"> <select id="tu3"><option value="h">小時(hr)</option><option value="s">秒(s)</option></select></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-run" onclick="startRace()">🏁 開始比賽</button>
+        <button class="btn-reset" onclick="resetAll()">🔄 重置數據</button>
+    </div>
+
+    <div class="race-track">
+        <div class="lane"><span id="v1" class="vehicle">🚌</span></div>
+        <div class="lane"><span id="v2" class="vehicle">🚐</span></div>
+        <div class="lane"><span id="v3" class="vehicle">🚕</span></div>
+        <div class="ruler" id="ruler"></div>
+    </div>
+
+    <details open>
+        <summary>📊 計算數據詳情 (自動單位匹配)</summary>
+        <div style="padding: 15px;">
+            <table id="resTable">
+                <thead>
+                    <tr>
+                        <th>交通工具</th>
+                        <th>輸入數據</th>
+                        <th>計算公式</th>
+                        <th>速率 (自動單位)</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </details>
+</div>
+
+<script>
+function drawRuler(maxM = 1000) {
+    const ruler = document.getElementById('ruler');
+    ruler.innerHTML = '';
+    for (let i = 0; i <= 5; i++) {
+        const m = (maxM / 5) * i;
+        const mark = document.createElement('div');
+        mark.className = 'mark';
+        mark.style.left = (i * 20) + '%';
+        mark.innerHTML = `<div class="mark-label">${m >= 1000 ? (m/1000).toFixed(1)+'km' : m.toFixed(0)+'m'}</div>`;
+        ruler.appendChild(mark);
+    }
+}
+drawRuler();
+
+function startRace() {
+    let data = [];
+    let maxDMeters = 0;
+    let maxSpeedMps = 0;
+
+    for (let i = 1; i <= 3; i++) {
+        let d = parseFloat(document.getElementById('d'+i).value);
+        let t = parseFloat(document.getElementById('t'+i).value);
+        let du = document.getElementById('du'+i).value;
+        let tu = document.getElementById('tu'+i).value;
+
+        if (isNaN(d) || isNaN(t) || t <= 0) { alert("請填寫所有欄位！"); return; }
+        
+        // 統一換算為米和秒供後台計算與動畫使用
+        let dm = du === 'km' ? d * 1000 : d;
+        let ts = tu === 'h' ? t * 3600 : t;
+        let speedMps = dm / ts;
+
+        // 決定顯示單位
+        let displaySpeed, unit;
+        if (du === 'km' && tu === 'h') {
+            displaySpeed = d / t;
+            unit = "km/h";
+        } else if (du === 'm' && tu === 's') {
+            displaySpeed = d / t;
+            unit = "m/s";
+        } else {
+            // 混合單位統一顯示為 m/s
+            displaySpeed = speedMps;
+            unit = "m/s";
+        }
+
+        data.push({ 
+            id: 'v'+i, 
+            dm: dm, 
+            speedMps: speedMps, 
+            displaySpeed: displaySpeed, 
+            unit: unit,
+            rawD: d,
+            rawT: t,
+            rawDU: du,
+            rawTU: tu === 'h' ? '小時' : '秒'
+        });
+        
+        if (dm > maxDMeters) maxDMeters = dm;
+        if (speedMps > maxSpeedMps) maxSpeedMps = speedMps;
+    }
+
+    const rulerLimit = Math.max(maxDMeters, 1000);
+    drawRuler(rulerLimit);
+
+    data.forEach(v => {
+        const el = document.getElementById(v.id);
+        el.style.transition = 'none';
+        el.style.left = '0px';
+        void el.offsetWidth;
+
+        // 速率越高，動畫時間越短 (duration 與速度成反比)
+        const duration = (maxSpeedMps / v.speedMps) * 2; 
+        el.style.transition = `left ${duration}s linear`;
+        const pos = (v.dm / rulerLimit) * 100;
+        el.style.left = `calc(${pos}% - 45px)`;
+    });
+
+    document.querySelector('#resTable tbody').innerHTML = data.map((v, i) => 
+        `<tr>
+            <td>${i==0?'巴士':i==1?'小巴':'的士'}</td>
+            <td>${v.rawD}${v.rawDU} / ${v.rawT}${v.rawTU}</td>
+            <td>${v.rawD} ÷ ${v.rawT}</td>
+            <td class="highlight-speed">${v.displaySpeed.toFixed(2)} ${v.unit}</td>
+        </tr>`
+    ).join('');
+}
+
+function resetAll() {
+    for (let i = 1; i <= 3; i++) {
+        document.getElementById('d'+i).value = '';
+        document.getElementById('t'+i).value = '';
+        document.getElementById('v'+i).style.transition = 'none';
+        document.getElementById('v'+i).style.left = '0';
+    }
+    drawRuler(1000);
+    document.querySelector('#resTable tbody').innerHTML = '';
+}
+</script>
+</body>
+</html>
